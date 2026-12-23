@@ -4,7 +4,6 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 
 export async function POST(request) {
   try {
-    // 1. Verify secret key from n8n
     const secret = request.headers.get("x-api-secret");
     if (!process.env.N8N_API_SECRET || secret !== process.env.N8N_API_SECRET) {
       return NextResponse.json({ error: "Unauthorized: invalid x-api-secret" }, { status: 401 });
@@ -27,30 +26,34 @@ export async function POST(request) {
 
     const supabase = getSupabaseAdmin();
 
-    // 2. (Optional) Save/Upsert property into Supabase if n8n sent property details
     if (property?.property_code && property?.project_name) {
-      await supabase.from("properties").upsert(
-        {
-          property_code: property.property_code,
-          status: property.status || "01_New_Lead",
-          project_name: property.project_name,
-          property_type: property.property_type || "คอนโด",
-          zone: property.zone || "",
-          price_thb: Number(property.price_thb) || 0,
-          specs_summary: property.specs_summary || "",
-          owner_name: property.owner_name || "",
-          owner_phone: property.owner_phone || "",
-          source_url: property.source_url || "",
-          ddproperty_check_status: property.ddproperty_check_status || "ไม่พบบน DDproperty (รออนุมัติ)",
-          ai_score: Number(property.ai_score) || 0,
-          ai_score_reason: property.ai_score_reason || "",
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "property_code" }
-      );
+      const payload = {
+        property_code: property.property_code,
+        status: property.status || "01_New_Lead",
+        project_name: property.project_name,
+        property_type: property.property_type || "คอนโด",
+        zone: property.zone || "",
+        price_thb: Number(property.price_thb) || 0,
+        specs_summary: property.specs_summary || "",
+        owner_name: property.owner_name || "",
+        owner_phone: property.owner_phone || "",
+        source_url: property.source_url || "",
+        ddproperty_check_status: property.ddproperty_check_status || "ไม่พบบน DDproperty (รออนุมัติ)",
+        ai_score: Number(property.ai_score) || 0,
+        ai_score_reason: property.ai_score_reason || "",
+        updated_at: new Date().toISOString(),
+      };
+
+      if (Array.isArray(property.image_urls) && property.image_urls.length > 0) {
+        payload.image_urls = property.image_urls;
+      }
+      if (property.raw_post_text) {
+        payload.raw_post_text = property.raw_post_text;
+      }
+
+      await supabase.from("properties").upsert(payload, { onConflict: "property_code" });
     }
 
-    // 3. Fetch all subscribed devices for target role
     const { data: subs, error } = await supabase
       .from("push_subscriptions")
       .select("*")
@@ -65,10 +68,7 @@ export async function POST(request) {
       (subs || []).map(async (sub) => {
         try {
           await webpush.sendNotification(
-            {
-              endpoint: sub.endpoint,
-              keys: { p256dh: sub.p256dh, auth: sub.auth },
-            },
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify({ title, body: message, url })
           );
           sent += 1;
