@@ -243,7 +243,7 @@ export default function IQIApp() {
                     onClick={() => updateStatus(item.property_code, "05_Raw_Uploaded", "อัปโหลดคลิปดิบแล้ว")}
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
                   >
-                    ยืนยันอัปโหลดคลิปดิบ -> ส่ง AI ตัดต่อ
+                    ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
                   </button>
                 )}
                 {activeTab === "team_c" && (
