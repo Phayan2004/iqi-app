@@ -14,6 +14,9 @@ import {
   FolderOpen,
   Film,
   FileText,
+  Loader2,
+  ArrowLeft,
+  Clock,
 } from "lucide-react";
 
 function urlBase64ToUint8Array(base64String) {
@@ -55,6 +58,11 @@ export default function IQIApp() {
   const [pushReady, setPushReady] = useState(false);
   const [toast, setToast] = useState("");
   const [expandedScripts, setExpandedScripts] = useState({});
+  const [busyCode, setBusyCode] = useState(null);
+
+  // หน้าแยกสำหรับรอโปรเจกต์ที่กำลังประมวลผล (สร้าง Drive หรือตัดต่อคลิป)
+  const [activeJob, setActiveJob] = useState(null);
+  const [countdown, setCountdown] = useState(0);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -65,16 +73,19 @@ export default function IQIApp() {
     setExpandedScripts((prev) => ({ ...prev, [code]: !prev[code] }));
   };
 
-  const loadProperties = async () => {
-    setLoading(true);
+  const loadProperties = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await fetch("/api/properties");
+      const res = await fetch("/api/properties", { cache: "no-store" });
       const json = await res.json();
-      setProperties(json.properties || []);
+      const list = json.properties || [];
+      setProperties(list);
+      return list;
     } catch {
-      showToast("ไม่สามารถโหลดข้อมูลทรัพย์ได้");
+      if (!silent) showToast("ไม่สามารถโหลดข้อมูลทรัพย์ได้");
+      return [];
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -87,6 +98,37 @@ export default function IQIApp() {
       setPushReady(true);
     }
   }, []);
+
+  // ตัวนับถอยหลัง + เช็กสถานะสดทุก 4 วินาทีเมื่ออยู่ในหน้าแยกของโปรเจกต์
+  useEffect(() => {
+    if (!activeJob || activeJob.done) return;
+
+    const timer = setInterval(() => {
+      setCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+
+    const poller = setInterval(async () => {
+      const list = await loadProperties(true);
+      const updated = list.find((p) => p.property_code === activeJob.property_code);
+      if (!updated) return;
+
+      const { driveUrl, videoUrl } = parseCardLinks(updated.specs_summary || "");
+      const isFinished =
+        (activeJob.type === "setup_drive" && (updated.status === "04_Ready_To_Shoot" || !!driveUrl)) ||
+        (activeJob.type === "render_video" && (updated.status === "07_Review_Video" || !!videoUrl));
+
+      if (isFinished) {
+        setActiveJob((prev) =>
+          prev ? { ...prev, done: true, item: updated, driveUrl, videoUrl } : null
+        );
+      }
+    }, 4000);
+
+    return () => {
+      clearInterval(timer);
+      clearInterval(poller);
+    };
+  }, [activeJob]);
 
   const enableNotifications = async () => {
     try {
@@ -127,20 +169,164 @@ export default function IQIApp() {
     }
   };
 
-  const updateStatus = async (property_code, status, label) => {
+  const updateStatus = async (item, status, label) => {
+    if (busyCode === item.property_code) return;
+    setBusyCode(item.property_code);
     try {
       const res = await fetch("/api/properties/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ property_code, status }),
+        body: JSON.stringify({ property_code: item.property_code, status }),
       });
       if (!res.ok) throw new Error("Update failed");
-      showToast(`อัปเดต ${property_code} → ${label} เรียบร้อย`);
-      loadProperties();
+
+      // ถ้าเป็นงานที่ต้องรอ n8n ทำต่อ ให้สลับเข้าหน้าแยกของโปรเจกต์นั้นทันที
+      if (status === "03_TeamA_Approved") {
+        setCountdown(20);
+        setActiveJob({
+          type: "setup_drive",
+          property_code: item.property_code,
+          item,
+          title: "กำลังสร้างโฟลเดอร์ Drive และสคริปต์ถ่ายทำ",
+          subtitle: "ระบบกำลังสร้างโฟลเดอร์ 01_Raw_Clips / 02_Final_Video และให้ Gemini เขียน Shot List",
+          totalSeconds: 20,
+          targetTab: "team_b",
+          done: false,
+        });
+      } else if (status === "05_Raw_Uploaded") {
+        setCountdown(60);
+        setActiveJob({
+          type: "render_video",
+          property_code: item.property_code,
+          item,
+          title: "AI กำลังตัดต่อคลิป Rough Cut 9:16",
+          subtitle: "ระบบกำลังดึงไฟล์จาก 01_Raw_Clips ไปเรนเดอร์ผ่าน Shotstack และเซฟลง 02_Final_Video",
+          totalSeconds: 60,
+          targetTab: "team_c",
+          done: false,
+        });
+      } else {
+        showToast(`อัปเดต ${item.property_code} → ${label} เรียบร้อย`);
+      }
+
+      loadProperties(true);
     } catch {
       showToast("อัปเดตสถานะไม่สำเร็จ");
+    } finally {
+      setBusyCode(null);
     }
   };
+
+  // หน้าแยกของโปรเจกต์ที่กำลังประมวลผล / เสร็จสิ้นแล้ว
+  if (activeJob) {
+    const progress = activeJob.done
+      ? 100
+      : Math.min(95, Math.round(((activeJob.totalSeconds - countdown) / activeJob.totalSeconds) * 100));
+
+    return (
+      <div className="mx-auto max-w-xl min-h-screen bg-slate-950 p-4 flex flex-col justify-between">
+        <div>
+          <button
+            onClick={() => {
+              setActiveTab(activeJob.targetTab);
+              setActiveJob(null);
+              loadProperties();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-4 w-4" /> กลับไปหน้าหลัก
+          </button>
+
+          <div className="mt-6 rounded-3xl border border-slate-800 bg-slate-900 p-6 text-center shadow-lg">
+            <span className="inline-block rounded-md bg-slate-800 px-2.5 py-1 text-xs font-mono text-emerald-400">
+              {activeJob.property_code}
+            </span>
+            <h2 className="mt-2 text-xl font-bold text-white">{activeJob.item.project_name}</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {activeJob.item.zone || "ไม่ระบุทำเล"} · ฿{Number(activeJob.item.price_thb || 0).toLocaleString("th-TH")}
+            </p>
+
+            <div className="my-8 flex flex-col items-center">
+              {activeJob.done ? (
+                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
+                  <CheckCircle2 className="h-12 w-12" />
+                </div>
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-sky-500/15 text-sky-400">
+                  <Loader2 className="h-11 w-11 animate-spin" />
+                </div>
+              )}
+
+              <h3 className="mt-5 text-base font-bold text-white">
+                {activeJob.done ? "ดำเนินการเสร็จเรียบร้อยแล้ว!" : activeJob.title}
+              </h3>
+              <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400">
+                {activeJob.done
+                  ? "ระบบบันทึกข้อมูลลง Google Sheet และพร้อมส่งต่อให้ทีมถัดไปเรียบร้อย"
+                  : activeJob.subtitle}
+              </p>
+
+              {!activeJob.done && (
+                <div className="mt-5 w-full max-w-xs">
+                  <div className="mb-2 flex items-center justify-between text-xs text-slate-300">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-sky-400" />
+                      {countdown > 0 ? `รอประมาณ ${countdown} วินาที` : "ใกล้เสร็จแล้ว กำลังรอไฟล์ตอบกลับ..."}
+                    </span>
+                    <span className="font-mono text-sky-300">{progress}%</span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-sky-500 transition-all duration-500"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                  <p className="mt-3 text-[11px] text-amber-300">
+                    ระบบกำลังทำงานอัตโนมัติ ไม่ต้องกดซ้ำ (เช็กสถานะให้อัตโนมัติทุก 4 วินาที)
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {activeJob.done && (
+              <div className="space-y-2.5">
+                {activeJob.driveUrl && (
+                  <a
+                    href={activeJob.driveUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300"
+                  >
+                    <FolderOpen className="h-4 w-4" /> เปิดโฟลเดอร์ Google Drive
+                  </a>
+                )}
+                {activeJob.videoUrl && (
+                  <a
+                    href={activeJob.videoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 py-3 text-sm font-bold text-white hover:bg-violet-400"
+                  >
+                    <Film className="h-4 w-4" /> เปิดดูคลิป 9:16 ที่ตัดเสร็จแล้ว
+                  </a>
+                )}
+                <button
+                  onClick={() => {
+                    setActiveTab(activeJob.targetTab);
+                    setActiveJob(null);
+                    loadProperties();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+                >
+                  ไปที่หน้า {TABS.find((t) => t.id === activeJob.targetTab)?.label}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const currentTab = TABS.find((t) => t.id === activeTab);
   const filtered = properties.filter((p) => currentTab.statuses.includes(p.status));
@@ -160,7 +346,7 @@ export default function IQIApp() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={loadProperties}
+            onClick={() => loadProperties()}
             className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800"
             title="รีเฟรช"
           >
@@ -208,6 +394,8 @@ export default function IQIApp() {
           filtered.map((item) => {
             const { driveUrl, videoUrl, cleanSpecs } = parseCardLinks(item.specs_summary || "");
             const isScriptOpen = !!expandedScripts[item.property_code];
+            const isSettingUpDrive = item.status === "03_TeamA_Approved" && !driveUrl;
+            const isRenderingVideo = item.status === "05_Raw_Uploaded";
 
             return (
               <div key={item.property_code} className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
@@ -292,33 +480,65 @@ export default function IQIApp() {
                   {activeTab === "team_a" && (
                     <>
                       <button
-                        onClick={() => updateStatus(item.property_code, "03_TeamA_Approved", "อนุมัติส่งทีม B")}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                        disabled={busyCode === item.property_code}
+                        onClick={() => updateStatus(item, "03_TeamA_Approved", "อนุมัติส่งทีม B")}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-4 w-4" /> อนุมัติ (ส่งทีม B)
                       </button>
                       <button
-                        onClick={() => updateStatus(item.property_code, "02_TeamA_Rejected", "ตัดทิ้ง")}
-                        className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-rose-300 hover:bg-slate-700"
+                        disabled={busyCode === item.property_code}
+                        onClick={() => updateStatus(item, "02_TeamA_Rejected", "ตัดทิ้ง")}
+                        className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-rose-300 hover:bg-slate-700 disabled:opacity-50"
                       >
                         <XCircle className="h-4 w-4" /> ตัดทิ้ง
                       </button>
                     </>
                   )}
                   {activeTab === "team_b" && (
-                    <button
-                      onClick={() => updateStatus(item.property_code, "05_Raw_Uploaded", "ส่ง AI ตัดต่อแล้ว")}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
-                    >
-                      ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
-                    </button>
+                    isSettingUpDrive ? (
+                      <button
+                        disabled
+                        className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/15 py-2.5 text-xs font-semibold text-amber-300 cursor-not-allowed"
+                      >
+                        <Loader2 className="h-4 w-4 animate-spin" /> กำลังสร้างโฟลเดอร์ Drive... (ห้ามกดซ้ำ)
+                      </button>
+                    ) : isRenderingVideo ? (
+                      <button
+                        onClick={() => {
+                          setCountdown(45);
+                          setActiveJob({
+                            type: "render_video",
+                            property_code: item.property_code,
+                            item,
+                            title: "AI กำลังตัดต่อคลิป Rough Cut 9:16",
+                            subtitle: "ระบบกำลังเรนเดอร์คลิปในพื้นหลัง สามารถรอที่หน้านี้ได้เลย",
+                            totalSeconds: 60,
+                            targetTab: "team_c",
+                            done: false,
+                          });
+                        }}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 py-2.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
+                      >
+                        <Loader2 className="h-4 w-4 animate-spin" /> AI กำลังตัดต่อคลิป... (กดเพื่อดูความคืบหน้า)
+                      </button>
+                    ) : (
+                      <button
+                        disabled={busyCode === item.property_code}
+                        onClick={() => updateStatus(item, "05_Raw_Uploaded", "ส่ง AI ตัดต่อแล้ว")}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                      >
+                        ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
+                      </button>
+                    )
                   )}
                   {activeTab === "team_c" && (
                     <button
-                      onClick={() => updateStatus(item.property_code, "09_Published", "โพสต์สำเร็จ")}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-500 py-2.5 text-xs font-bold text-white hover:bg-violet-400"
+                      disabled={busyCode === item.property_code || item.status === "09_Published"}
+                      onClick={() => updateStatus(item, "09_Published", "โพสต์สำเร็จ")}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-500 py-2.5 text-xs font-bold text-white hover:bg-violet-400 disabled:opacity-50"
                     >
-                      ยืนยันโพสต์ลงทุกช่องทางแล้ว
+                      {item.status === "09_Published" ? "โพสต์เรียบร้อยแล้ว ✓" : "ยืนยันโพสต์ลงทุกช่องทางแล้ว"}
                     </button>
                   )}
                 </div>
