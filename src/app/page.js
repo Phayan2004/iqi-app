@@ -17,6 +17,9 @@ import {
   Loader2,
   ArrowLeft,
   Clock,
+  ChevronRight,
+  Phone,
+  MapPin,
 } from "lucide-react";
 
 function urlBase64ToUint8Array(base64String) {
@@ -45,6 +48,17 @@ function parseCardLinks(specs = "") {
   return { driveUrl, videoUrl, cleanSpecs };
 }
 
+function getImages(item) {
+  if (!item?.image_urls) return [];
+  if (Array.isArray(item.image_urls)) return item.image_urls.filter(Boolean);
+  try {
+    const parsed = JSON.parse(item.image_urls);
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
 const TABS = [
   { id: "team_a", label: "ทีม A คัดทรัพย์", icon: Building2, statuses: ["01_New_Lead"] },
   { id: "team_b", label: "ทีม B ถ่ายทำ", icon: Video, statuses: ["03_TeamA_Approved", "04_Ready_To_Shoot", "05_Raw_Uploaded"] },
@@ -57,20 +71,18 @@ export default function IQIApp() {
   const [loading, setLoading] = useState(true);
   const [pushReady, setPushReady] = useState(false);
   const [toast, setToast] = useState("");
-  const [expandedScripts, setExpandedScripts] = useState({});
   const [busyCode, setBusyCode] = useState(null);
 
-  // หน้าแยกสำหรับรอโปรเจกต์ที่กำลังประมวลผล (สร้าง Drive หรือตัดต่อคลิป)
+  // หน้ารายละเอียดของบ้านที่เลือก
+  const [selectedCode, setSelectedCode] = useState(null);
+
+  // หน้ารอประมวลผล + นับถอยหลัง
   const [activeJob, setActiveJob] = useState(null);
   const [countdown, setCountdown] = useState(0);
 
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(""), 3500);
-  };
-
-  const toggleScript = (code) => {
-    setExpandedScripts((prev) => ({ ...prev, [code]: !prev[code] }));
   };
 
   const loadProperties = async (silent = false) => {
@@ -99,7 +111,6 @@ export default function IQIApp() {
     }
   }, []);
 
-  // ตัวนับถอยหลัง + เช็กสถานะสดทุก 4 วินาทีเมื่ออยู่ในหน้าแยกของโปรเจกต์
   useEffect(() => {
     if (!activeJob || activeJob.done) return;
 
@@ -180,8 +191,8 @@ export default function IQIApp() {
       });
       if (!res.ok) throw new Error("Update failed");
 
-      // ถ้าเป็นงานที่ต้องรอ n8n ทำต่อ ให้สลับเข้าหน้าแยกของโปรเจกต์นั้นทันที
       if (status === "03_TeamA_Approved") {
+        setSelectedCode(null);
         setCountdown(20);
         setActiveJob({
           type: "setup_drive",
@@ -194,6 +205,7 @@ export default function IQIApp() {
           done: false,
         });
       } else if (status === "05_Raw_Uploaded") {
+        setSelectedCode(null);
         setCountdown(60);
         setActiveJob({
           type: "render_video",
@@ -217,110 +229,346 @@ export default function IQIApp() {
     }
   };
 
-  // หน้าแยกของโปรเจกต์ที่กำลังประมวลผล / เสร็จสิ้นแล้ว
+  // 1) หน้ารอประมวลผล + ตัวนับถอยหลัง
   if (activeJob) {
     const progress = activeJob.done
       ? 100
       : Math.min(95, Math.round(((activeJob.totalSeconds - countdown) / activeJob.totalSeconds) * 100));
 
     return (
-      <div className="mx-auto max-w-xl min-h-screen bg-slate-950 p-4 flex flex-col justify-between">
-        <div>
-          <button
-            onClick={() => {
-              setActiveTab(activeJob.targetTab);
-              setActiveJob(null);
-              loadProperties();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
-          >
-            <ArrowLeft className="h-4 w-4" /> กลับไปหน้าหลัก
-          </button>
+      <div className="mx-auto max-w-xl min-h-screen bg-slate-950 p-4">
+        <button
+          onClick={() => {
+            setActiveTab(activeJob.targetTab);
+            setActiveJob(null);
+            loadProperties();
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+        >
+          <ArrowLeft className="h-4 w-4" /> กลับไปหน้าหลัก
+        </button>
 
-          <div className="mt-6 rounded-3xl border border-slate-800 bg-slate-900 p-6 text-center shadow-lg">
-            <span className="inline-block rounded-md bg-slate-800 px-2.5 py-1 text-xs font-mono text-emerald-400">
-              {activeJob.property_code}
-            </span>
-            <h2 className="mt-2 text-xl font-bold text-white">{activeJob.item.project_name}</h2>
-            <p className="mt-1 text-xs text-slate-400">
-              {activeJob.item.zone || "ไม่ระบุทำเล"} · ฿{Number(activeJob.item.price_thb || 0).toLocaleString("th-TH")}
+        <div className="mt-6 rounded-3xl border border-slate-800 bg-slate-900 p-6 text-center shadow-lg">
+          <span className="inline-block rounded-md bg-slate-800 px-2.5 py-1 text-xs font-mono text-emerald-400">
+            {activeJob.property_code}
+          </span>
+          <h2 className="mt-2 text-xl font-bold text-white">{activeJob.item.project_name}</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            {activeJob.item.zone || "ไม่ระบุทำเล"} · ฿{Number(activeJob.item.price_thb || 0).toLocaleString("th-TH")}
+          </p>
+
+          <div className="my-8 flex flex-col items-center">
+            {activeJob.done ? (
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
+                <CheckCircle2 className="h-12 w-12" />
+              </div>
+            ) : (
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-sky-500/15 text-sky-400">
+                <Loader2 className="h-11 w-11 animate-spin" />
+              </div>
+            )}
+
+            <h3 className="mt-5 text-base font-bold text-white">
+              {activeJob.done ? "ดำเนินการเสร็จเรียบร้อยแล้ว!" : activeJob.title}
+            </h3>
+            <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400">
+              {activeJob.done
+                ? "ระบบบันทึกข้อมูลและลิงก์ทั้งหมดเรียบร้อย พร้อมทำงานต่อได้เลย"
+                : activeJob.subtitle}
             </p>
 
-            <div className="my-8 flex flex-col items-center">
-              {activeJob.done ? (
-                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
-                  <CheckCircle2 className="h-12 w-12" />
+            {!activeJob.done && (
+              <div className="mt-5 w-full max-w-xs">
+                <div className="mb-2 flex items-center justify-between text-xs text-slate-300">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-sky-400" />
+                    {countdown > 0 ? `รอประมาณ ${countdown} วินาที` : "ใกล้เสร็จแล้ว กำลังรอไฟล์ตอบกลับ..."}
+                  </span>
+                  <span className="font-mono text-sky-300">{progress}%</span>
                 </div>
-              ) : (
-                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-sky-500/15 text-sky-400">
-                  <Loader2 className="h-11 w-11 animate-spin" />
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-sky-500 transition-all duration-500"
+                    style={{ width: `${progress}%` }}
+                  />
                 </div>
+                <p className="mt-3 text-[11px] text-amber-300">
+                  ไม่ต้องกดซ้ำ ระบบเช็กสถานะให้อัตโนมัติทุก 4 วินาที
+                </p>
+              </div>
+            )}
+          </div>
+
+          {activeJob.done && (
+            <div className="space-y-2.5">
+              {activeJob.driveUrl && (
+                <a
+                  href={activeJob.driveUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300"
+                >
+                  <FolderOpen className="h-4 w-4" /> เปิดโฟลเดอร์ Google Drive
+                </a>
               )}
+              {activeJob.videoUrl && (
+                <a
+                  href={activeJob.videoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 py-3 text-sm font-bold text-white hover:bg-violet-400"
+                >
+                  <Film className="h-4 w-4" /> เปิดดูคลิป 9:16 ที่ตัดเสร็จแล้ว
+                </a>
+              )}
+              <button
+                onClick={() => {
+                  const code = activeJob.property_code;
+                  setActiveTab(activeJob.targetTab);
+                  setActiveJob(null);
+                  setSelectedCode(code);
+                  loadProperties();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+              >
+                เปิดหน้ารายละเอียดบ้านหลังนี้
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
-              <h3 className="mt-5 text-base font-bold text-white">
-                {activeJob.done ? "ดำเนินการเสร็จเรียบร้อยแล้ว!" : activeJob.title}
-              </h3>
-              <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400">
-                {activeJob.done
-                  ? "ระบบบันทึกข้อมูลลง Google Sheet และพร้อมส่งต่อให้ทีมถัดไปเรียบร้อย"
-                  : activeJob.subtitle}
-              </p>
+  // 2) หน้ารายละเอียดบ้านแบบเต็ม (รูปจาก FB + ข้อมูลโพสต์ + โฟลเดอร์ + สคริปต์ + ปุ่มยืนยัน)
+  const selectedItem = selectedCode ? properties.find((p) => p.property_code === selectedCode) : null;
+  if (selectedItem) {
+    const { driveUrl, videoUrl, cleanSpecs } = parseCardLinks(selectedItem.specs_summary || "");
+    const images = getImages(selectedItem);
+    const isSettingUpDrive = selectedItem.status === "03_TeamA_Approved" && !driveUrl;
+    const isRenderingVideo = selectedItem.status === "05_Raw_Uploaded";
 
-              {!activeJob.done && (
-                <div className="mt-5 w-full max-w-xs">
-                  <div className="mb-2 flex items-center justify-between text-xs text-slate-300">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5 text-sky-400" />
-                      {countdown > 0 ? `รอประมาณ ${countdown} วินาที` : "ใกล้เสร็จแล้ว กำลังรอไฟล์ตอบกลับ..."}
-                    </span>
-                    <span className="font-mono text-sky-300">{progress}%</span>
-                  </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div
-                      className="h-full rounded-full bg-sky-500 transition-all duration-500"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-                  <p className="mt-3 text-[11px] text-amber-300">
-                    ระบบกำลังทำงานอัตโนมัติ ไม่ต้องกดซ้ำ (เช็กสถานะให้อัตโนมัติทุก 4 วินาที)
-                  </p>
+    return (
+      <div className="mx-auto max-w-xl min-h-screen bg-slate-950 pb-12">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur">
+          <button
+            onClick={() => setSelectedCode(null)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-4 w-4" /> กลับรายการ
+          </button>
+          <span className="rounded-md bg-slate-800 px-2.5 py-1 text-xs font-mono text-emerald-400">
+            {selectedItem.property_code}
+          </span>
+        </header>
+
+        <div className="space-y-4 p-4">
+          {/* แกลเลอรีรูปจาก Facebook */}
+          {images.length > 0 ? (
+            <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
+              {images.map((src, idx) => (
+                <a
+                  key={idx}
+                  href={src}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0 snap-center overflow-hidden rounded-2xl border border-slate-800 bg-slate-900"
+                >
+                  <img
+                    src={src}
+                    alt={`${selectedItem.project_name} ${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="h-56 w-72 object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                </a>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/50 p-5 text-center text-xs text-slate-400">
+              ยังไม่มีรูปจากโพสต์ Facebook สำหรับรายการนี้
+              {selectedItem.source_url && (
+                <div className="mt-2">
+                  <a
+                    href={selectedItem.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-blue-400 underline"
+                  >
+                    เปิดดูรูปในโพสต์ Facebook ต้นฉบับ <ExternalLink className="h-3 w-3" />
+                  </a>
                 </div>
               )}
             </div>
+          )}
 
-            {activeJob.done && (
-              <div className="space-y-2.5">
-                {activeJob.driveUrl && (
-                  <a
-                    href={activeJob.driveUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300"
-                  >
-                    <FolderOpen className="h-4 w-4" /> เปิดโฟลเดอร์ Google Drive
-                  </a>
+          {/* ข้อมูลหลักของทรัพย์ */}
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">{selectedItem.project_name}</h2>
+                <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-400">
+                  <MapPin className="h-3.5 w-3.5 text-emerald-400" />
+                  {selectedItem.zone || "ไม่ระบุทำเล"} · {selectedItem.property_type}
+                </p>
+              </div>
+              <div className="text-right">
+                <div className="text-lg font-extrabold text-emerald-400">
+                  ฿{Number(selectedItem.price_thb || 0).toLocaleString("th-TH")}
+                </div>
+                {selectedItem.ai_score > 0 && (
+                  <span className="text-[11px] text-amber-300">AI Score {selectedItem.ai_score}/100</span>
                 )}
-                {activeJob.videoUrl && (
-                  <a
-                    href={activeJob.videoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 py-3 text-sm font-bold text-white hover:bg-violet-400"
-                  >
-                    <Film className="h-4 w-4" /> เปิดดูคลิป 9:16 ที่ตัดเสร็จแล้ว
-                  </a>
-                )}
-                <button
-                  onClick={() => {
-                    setActiveTab(activeJob.targetTab);
-                    setActiveJob(null);
-                    loadProperties();
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              {selectedItem.owner_name && (
+                <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-slate-200">
+                  ผู้โพสต์: {selectedItem.owner_name}
+                </span>
+              )}
+              {selectedItem.owner_phone && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-emerald-300">
+                  <Phone className="h-3 w-3" /> {selectedItem.owner_phone}
+                </span>
+              )}
+              {selectedItem.source_url && (
+                <a
+                  href={selectedItem.source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-blue-500/20 px-2.5 py-1 font-medium text-blue-300 hover:bg-blue-500/30"
                 >
-                  ไปที่หน้า {TABS.find((t) => t.id === activeJob.targetTab)?.label}
+                  เปิดโพสต์ FB ต้นฉบับ <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+
+            {cleanSpecs && (
+              <div className="mt-3 border-t border-slate-800 pt-3">
+                <p className="text-[11px] font-semibold text-slate-400">สรุปสเปกทรัพย์</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-200 whitespace-pre-line">{cleanSpecs}</p>
+              </div>
+            )}
+
+            {selectedItem.raw_post_text && (
+              <div className="mt-3 border-t border-slate-800 pt-3">
+                <p className="text-[11px] font-semibold text-slate-400">ข้อความเต็มจากโพสต์ Facebook</p>
+                <p className="mt-1 rounded-xl bg-slate-950/70 p-3 text-xs leading-relaxed text-slate-300 whitespace-pre-line">
+                  {selectedItem.raw_post_text}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* เครื่องมือทำงาน: โฟลเดอร์ Drive + คลิป 9:16 */}
+          {(driveUrl || videoUrl) && (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {driveUrl && (
+                <a
+                  href={driveUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-bold text-slate-950 hover:bg-amber-300"
+                >
+                  <FolderOpen className="h-4 w-4" /> เปิดโฟลเดอร์ Google Drive
+                </a>
+              )}
+              {videoUrl && (
+                <a
+                  href={videoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-center gap-2 rounded-xl bg-violet-500 py-3 text-xs font-bold text-white hover:bg-violet-400"
+                >
+                  <Film className="h-4 w-4" /> เปิดดูคลิป 9:16
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Shot List & สคริปต์ถ่ายทำ */}
+          {selectedItem.ai_score_reason && (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                <FileText className="h-4 w-4" /> Shot List / สคริปต์ถ่ายทำ & เช็กลิสต์ PDPA
+              </div>
+              <div className="mt-2.5 rounded-xl bg-slate-950/80 p-3.5 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
+                {selectedItem.ai_score_reason}
+              </div>
+            </div>
+          )}
+
+          {/* ปุ่มดำเนินการหลักตามสถานะ */}
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            {selectedItem.status === "01_New_Lead" && (
+              <div className="flex gap-2">
+                <button
+                  disabled={busyCode === selectedItem.property_code}
+                  onClick={() => updateStatus(selectedItem, "03_TeamA_Approved", "อนุมัติส่งทีม B")}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-3 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" /> อนุมัติ (ส่งทีม B)
+                </button>
+                <button
+                  disabled={busyCode === selectedItem.property_code}
+                  onClick={() => updateStatus(selectedItem, "02_TeamA_Rejected", "ตัดทิ้ง")}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-xs font-semibold text-rose-300 hover:bg-slate-700 disabled:opacity-50"
+                >
+                  <XCircle className="h-4 w-4" /> ตัดทิ้ง
                 </button>
               </div>
+            )}
+
+            {["03_TeamA_Approved", "04_Ready_To_Shoot", "05_Raw_Uploaded"].includes(selectedItem.status) && (
+              isSettingUpDrive ? (
+                <button
+                  disabled
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/15 py-3 text-xs font-semibold text-amber-300 cursor-not-allowed"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" /> กำลังสร้างโฟลเดอร์ Drive... (ห้ามกดซ้ำ)
+                </button>
+              ) : isRenderingVideo ? (
+                <button
+                  onClick={() => {
+                    setCountdown(45);
+                    setActiveJob({
+                      type: "render_video",
+                      property_code: selectedItem.property_code,
+                      item: selectedItem,
+                      title: "AI กำลังตัดต่อคลิป Rough Cut 9:16",
+                      subtitle: "ระบบกำลังเรนเดอร์คลิปในพื้นหลัง รอที่หน้านี้ได้เลย",
+                      totalSeconds: 60,
+                      targetTab: "team_c",
+                      done: false,
+                    });
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 py-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" /> AI กำลังตัดต่อคลิป... (กดดูตัวนับถอยหลัง)
+                </button>
+              ) : (
+                <button
+                  disabled={busyCode === selectedItem.property_code}
+                  onClick={() => updateStatus(selectedItem, "05_Raw_Uploaded", "ส่ง AI ตัดต่อแล้ว")}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-3 text-sm font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                >
+                  ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
+                </button>
+              )
+            )}
+
+            {["07_Review_Video", "08_Approved_To_Post", "09_Published"].includes(selectedItem.status) && (
+              <button
+                disabled={busyCode === selectedItem.property_code || selectedItem.status === "09_Published"}
+                onClick={() => updateStatus(selectedItem, "09_Published", "โพสต์สำเร็จ")}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-violet-500 py-3 text-sm font-bold text-white hover:bg-violet-400 disabled:opacity-50"
+              >
+                {selectedItem.status === "09_Published" ? "โพสต์เรียบร้อยแล้ว ✓" : "ยืนยันโพสต์ลงทุกช่องทางแล้ว"}
+              </button>
             )}
           </div>
         </div>
@@ -328,6 +576,7 @@ export default function IQIApp() {
     );
   }
 
+  // 3) หน้าหลักรายการบ้านแต่ละทีม
   const currentTab = TABS.find((t) => t.id === activeTab);
   const filtered = properties.filter((p) => currentTab.statuses.includes(p.status));
 
@@ -392,155 +641,77 @@ export default function IQIApp() {
           </div>
         ) : (
           filtered.map((item) => {
-            const { driveUrl, videoUrl, cleanSpecs } = parseCardLinks(item.specs_summary || "");
-            const isScriptOpen = !!expandedScripts[item.property_code];
-            const isSettingUpDrive = item.status === "03_TeamA_Approved" && !driveUrl;
-            const isRenderingVideo = item.status === "05_Raw_Uploaded";
+            const { cleanSpecs } = parseCardLinks(item.specs_summary || "");
+            const images = getImages(item);
+            const coverImg = images[0] || null;
 
             return (
-              <div key={item.property_code} className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-mono text-emerald-400">
-                      {item.property_code}
-                    </span>
-                    <h3 className="mt-1 text-base font-bold text-white">{item.project_name}</h3>
-                    <p className="text-xs text-slate-400">{item.zone || "ไม่ระบุทำเล"} · {item.property_type}</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-base font-extrabold text-emerald-400">
-                      ฿{Number(item.price_thb || 0).toLocaleString("th-TH")}
+              <div
+                key={item.property_code}
+                onClick={() => setSelectedCode(item.property_code)}
+                className="cursor-pointer overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-sm transition hover:border-slate-700"
+              >
+                {coverImg && (
+                  <img
+                    src={coverImg}
+                    alt={item.project_name}
+                    referrerPolicy="no-referrer"
+                    className="h-44 w-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                )}
+
+                <div className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="inline-block rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-mono text-emerald-400">
+                        {item.property_code}
+                      </span>
+                      <h3 className="mt-1 text-base font-bold text-white">{item.project_name}</h3>
+                      <p className="text-xs text-slate-400">{item.zone || "ไม่ระบุทำเล"} · {item.property_type}</p>
                     </div>
-                    {item.ai_score > 0 && (
-                      <span className="text-[11px] text-amber-300">AI Score {item.ai_score}/100</span>
-                    )}
+                    <div className="text-right">
+                      <div className="text-base font-extrabold text-emerald-400">
+                        ฿{Number(item.price_thb || 0).toLocaleString("th-TH")}
+                      </div>
+                      {images.length > 0 && (
+                        <span className="text-[11px] text-slate-400">{images.length} รูปภาพ</span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {cleanSpecs && (
-                  <p className="mt-2 text-xs text-slate-300 whitespace-pre-line">{cleanSpecs}</p>
-                )}
+                  {cleanSpecs && (
+                    <p className="mt-2 line-clamp-2 text-xs text-slate-300">{cleanSpecs}</p>
+                  )}
 
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-emerald-300">
-                    {item.ddproperty_check_status || "ไม่พบบน DDproperty"}
-                  </span>
-                  {item.owner_phone && (
-                    <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-slate-300">
-                      ติดต่อ: {item.owner_phone}
-                    </span>
-                  )}
-                  {item.source_url && (
-                    <a
-                      href={item.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2.5 py-1 text-blue-300 hover:bg-blue-500/25"
-                    >
-                      ดูโพสต์ FB <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                  {driveUrl && (
-                    <a
-                      href={driveUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-3 py-1 font-semibold text-amber-300 hover:bg-amber-500/30"
-                    >
-                      <FolderOpen className="h-3.5 w-3.5" /> เปิดโฟลเดอร์ Drive
-                    </a>
-                  )}
-                  {videoUrl && (
-                    <a
-                      href={videoUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-violet-500/25 px-3 py-1 font-semibold text-violet-200 hover:bg-violet-500/35"
-                    >
-                      <Film className="h-3.5 w-3.5" /> ดูคลิป 9:16
-                    </a>
-                  )}
-                  {activeTab !== "team_a" && item.ai_score_reason && (
-                    <button
-                      onClick={() => toggleScript(item.property_code)}
-                      className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800 px-3 py-1 font-medium text-slate-200 hover:bg-slate-700"
-                    >
-                      <FileText className="h-3.5 w-3.5" /> {isScriptOpen ? "ซ่อนสคริปต์" : "ดู Shot List / สคริปต์"}
-                    </button>
-                  )}
-                </div>
-
-                {isScriptOpen && item.ai_score_reason && (
-                  <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
-                    {item.ai_score_reason}
-                  </div>
-                )}
-
-                <div className="mt-4 flex gap-2">
-                  {activeTab === "team_a" && (
-                    <>
-                      <button
-                        disabled={busyCode === item.property_code}
-                        onClick={() => updateStatus(item, "03_TeamA_Approved", "อนุมัติส่งทีม B")}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="h-4 w-4" /> อนุมัติ (ส่งทีม B)
-                      </button>
-                      <button
-                        disabled={busyCode === item.property_code}
-                        onClick={() => updateStatus(item, "02_TeamA_Rejected", "ตัดทิ้ง")}
-                        className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-rose-300 hover:bg-slate-700 disabled:opacity-50"
-                      >
-                        <XCircle className="h-4 w-4" /> ตัดทิ้ง
-                      </button>
-                    </>
-                  )}
-                  {activeTab === "team_b" && (
-                    isSettingUpDrive ? (
-                      <button
-                        disabled
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/15 py-2.5 text-xs font-semibold text-amber-300 cursor-not-allowed"
-                      >
-                        <Loader2 className="h-4 w-4 animate-spin" /> กำลังสร้างโฟลเดอร์ Drive... (ห้ามกดซ้ำ)
-                      </button>
-                    ) : isRenderingVideo ? (
-                      <button
-                        onClick={() => {
-                          setCountdown(45);
-                          setActiveJob({
-                            type: "render_video",
-                            property_code: item.property_code,
-                            item,
-                            title: "AI กำลังตัดต่อคลิป Rough Cut 9:16",
-                            subtitle: "ระบบกำลังเรนเดอร์คลิปในพื้นหลัง สามารถรอที่หน้านี้ได้เลย",
-                            totalSeconds: 60,
-                            targetTab: "team_c",
-                            done: false,
-                          });
-                        }}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 py-2.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
-                      >
-                        <Loader2 className="h-4 w-4 animate-spin" /> AI กำลังตัดต่อคลิป... (กดเพื่อดูความคืบหน้า)
-                      </button>
+                  <div className="mt-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                    {activeTab === "team_a" ? (
+                      <>
+                        <button
+                          disabled={busyCode === item.property_code}
+                          onClick={() => updateStatus(item, "03_TeamA_Approved", "อนุมัติส่งทีม B")}
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" /> อนุมัติ (ส่งทีม B)
+                        </button>
+                        <button
+                          onClick={() => setSelectedCode(item.property_code)}
+                          className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                        >
+                          ดูข้อมูล
+                        </button>
+                      </>
                     ) : (
                       <button
-                        disabled={busyCode === item.property_code}
-                        onClick={() => updateStatus(item, "05_Raw_Uploaded", "ส่ง AI ตัดต่อแล้ว")}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                        onClick={() => setSelectedCode(item.property_code)}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-emerald-300 border border-slate-700 hover:bg-slate-700"
                       >
-                        ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
+                        เปิดดูรายละเอียด / โฟลเดอร์ / สคริปต์ <ChevronRight className="h-4 w-4" />
                       </button>
-                    )
-                  )}
-                  {activeTab === "team_c" && (
-                    <button
-                      disabled={busyCode === item.property_code || item.status === "09_Published"}
-                      onClick={() => updateStatus(item, "09_Published", "โพสต์สำเร็จ")}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-500 py-2.5 text-xs font-bold text-white hover:bg-violet-400 disabled:opacity-50"
-                    >
-                      {item.status === "09_Published" ? "โพสต์เรียบร้อยแล้ว ✓" : "ยืนยันโพสต์ลงทุกช่องทางแล้ว"}
-                    </button>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             );
