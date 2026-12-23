@@ -18,9 +18,16 @@ export async function POST(request) {
 
     if (error) throw error;
 
-    // Trigger n8n Team B Webhook automatically when Team A approves
     if (status === "03_TeamA_Approved" && process.env.N8N_TEAM_B_WEBHOOK_URL) {
-      fetch(process.env.N8N_TEAM_B_WEBHOOK_URL, {
+      await fetch(process.env.N8N_TEAM_B_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }).catch(() => {});
+    }
+
+    if (status === "05_Raw_Uploaded" && process.env.N8N_TEAM_B_EDIT_WEBHOOK_URL) {
+      await fetch(process.env.N8N_TEAM_B_EDIT_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
