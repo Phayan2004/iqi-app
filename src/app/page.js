@@ -75,7 +75,30 @@ export default function IQIApp() {
 
   // หน้ารายละเอียดของบ้านที่เลือก
   const [selectedCode, setSelectedCode] = useState(null);
+const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, count: 0 });
 
+  const checkRawFiles = async (code) => {
+    if (!code) return;
+    setRawCheck({ loading: true, has_files: false, count: 0 });
+    try {
+      const res = await fetch("/api/properties/check-raw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ property_code: code }),
+      });
+      const json = await res.json();
+      setRawCheck({ loading: false, has_files: !!json.has_files, count: json.count || 0 });
+    } catch {
+      setRawCheck({ loading: false, has_files: false, count: 0 });
+    }
+  };
+
+  useEffect(() => {
+    const item = selectedCode ? properties.find((p) => p.property_code === selectedCode) : null;
+    if (item && item.status === "04_Ready_To_Shoot") {
+      checkRawFiles(item.property_code);
+    }
+  }, [selectedCode]);
   // หน้ารอประมวลผล + นับถอยหลัง
   const [activeJob, setActiveJob] = useState(null);
   const [countdown, setCountdown] = useState(0);
