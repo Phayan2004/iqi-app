@@ -17,7 +17,7 @@ export async function POST(request) {
         p256dh: subscription.keys.p256dh,
         auth: subscription.keys.auth,
       },
-      { onConflict: "endpoint" }
+      { onConflict: "endpoint,role" }
     );
 
     if (error) throw error;
