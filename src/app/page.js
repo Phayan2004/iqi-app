@@ -73,9 +73,16 @@ export default function IQIApp() {
   const [toast, setToast] = useState("");
   const [busyCode, setBusyCode] = useState(null);
 
-  // หน้ารายละเอียดของบ้านที่เลือก
   const [selectedCode, setSelectedCode] = useState(null);
-const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, count: 0 });
+  const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, count: 0 });
+
+  const [activeJob, setActiveJob] = useState(null);
+  const [countdown, setCountdown] = useState(0);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3500);
+  };
 
   const checkRawFiles = async (code) => {
     if (!code) return;
@@ -91,21 +98,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
     } catch {
       setRawCheck({ loading: false, has_files: false, count: 0 });
     }
-  };
-
-  useEffect(() => {
-    const item = selectedCode ? properties.find((p) => p.property_code === selectedCode) : null;
-    if (item && item.status === "04_Ready_To_Shoot") {
-      checkRawFiles(item.property_code);
-    }
-  }, [selectedCode]);
-  // หน้ารอประมวลผล + นับถอยหลัง
-  const [activeJob, setActiveJob] = useState(null);
-  const [countdown, setCountdown] = useState(0);
-
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 3500);
   };
 
   const loadProperties = async (silent = false) => {
@@ -133,6 +125,13 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
       setPushReady(true);
     }
   }, []);
+
+  useEffect(() => {
+    const item = selectedCode ? properties.find((p) => p.property_code === selectedCode) : null;
+    if (item && item.status === "04_Ready_To_Shoot") {
+      checkRawFiles(item.property_code);
+    }
+  }, [selectedCode]);
 
   useEffect(() => {
     if (!activeJob || activeJob.done) return;
@@ -252,7 +251,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
     }
   };
 
-  // 1) หน้ารอประมวลผล + ตัวนับถอยหลัง
   if (activeJob) {
     const progress = activeJob.done
       ? 100
@@ -363,7 +361,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
     );
   }
 
-  // 2) หน้ารายละเอียดบ้านแบบเต็ม (รูปจาก FB + ข้อมูลโพสต์ + โฟลเดอร์ + สคริปต์ + ปุ่มยืนยัน)
   const selectedItem = selectedCode ? properties.find((p) => p.property_code === selectedCode) : null;
   if (selectedItem) {
     const { driveUrl, videoUrl, cleanSpecs } = parseCardLinks(selectedItem.specs_summary || "");
@@ -386,7 +383,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
         </header>
 
         <div className="space-y-4 p-4">
-          {/* แกลเลอรีรูปจาก Facebook */}
           {images.length > 0 ? (
             <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
               {images.map((src, idx) => (
@@ -427,7 +423,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
             </div>
           )}
 
-          {/* ข้อมูลหลักของทรัพย์ */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -487,7 +482,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
             )}
           </div>
 
-          {/* เครื่องมือทำงาน: โฟลเดอร์ Drive + คลิป 9:16 */}
           {(driveUrl || videoUrl) && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {driveUrl && (
@@ -513,11 +507,10 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
             </div>
           )}
 
-          {/* Shot List & สคริปต์ถ่ายทำ */}
           {selectedItem.ai_score_reason && (
             <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
               <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-                <FileText className="h-4 w-4" /> Shot List / สคริปต์ถ่ายทำ & เช็กลิสต์ PDPA
+                <FileText className="h-4 w-4" /> Shot List / สคริปต์ / แคปชัน
               </div>
               <div className="mt-2.5 rounded-xl bg-slate-950/80 p-3.5 text-xs leading-relaxed text-slate-200 whitespace-pre-line">
                 {selectedItem.ai_score_reason}
@@ -525,7 +518,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
             </div>
           )}
 
-          {/* ปุ่มดำเนินการหลักตามสถานะ */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
             {selectedItem.status === "01_New_Lead" && (
               <div className="flex gap-2">
@@ -573,14 +565,38 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
                 >
                   <Loader2 className="h-4 w-4 animate-spin" /> AI กำลังตัดต่อคลิป... (กดดูตัวนับถอยหลัง)
                 </button>
+              ) : rawCheck.loading ? (
+                <div className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 py-3 text-xs text-slate-300">
+                  <Loader2 className="h-4 w-4 animate-spin" /> กำลังตรวจสอบไฟล์ในโฟลเดอร์ 01_Raw_Clips...
+                </div>
+              ) : !rawCheck.has_files ? (
+                <div className="space-y-2.5 text-center">
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                    ยังไม่มีรูปหรือคลิปในโฟลเดอร์ <b>01_Raw_Clips</b> กรุณาอัปโหลดไฟล์ลง Google Drive ก่อน ปุ่มส่งตัดต่อจึงจะเปิดให้กดครับ
+                  </div>
+                  <button
+                    onClick={() => checkRawFiles(selectedItem.property_code)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> ตรวจสอบไฟล์ใน Drive อีกครั้ง
+                  </button>
+                </div>
               ) : (
-                <button
-                  disabled={busyCode === selectedItem.property_code}
-                  onClick={() => updateStatus(selectedItem, "05_Raw_Uploaded", "ส่ง AI ตัดต่อแล้ว")}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-3 text-sm font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-                >
-                  ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
-                </button>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                    <span>พบไฟล์พร้อมตัดต่อใน 01_Raw_Clips แล้ว ({rawCheck.count} ไฟล์)</span>
+                    <button onClick={() => checkRawFiles(selectedItem.property_code)} className="underline">
+                      เช็กใหม่
+                    </button>
+                  </div>
+                  <button
+                    disabled={busyCode === selectedItem.property_code}
+                    onClick={() => updateStatus(selectedItem, "05_Raw_Uploaded", "ส่ง AI ตัดต่อแล้ว")}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 py-3 text-sm font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                  >
+                    ยืนยันอัปโหลดคลิปดิบ → ส่ง AI ตัดต่อ
+                  </button>
+                </div>
               )
             )}
 
@@ -599,7 +615,6 @@ const [rawCheck, setRawCheck] = useState({ loading: false, has_files: false, cou
     );
   }
 
-  // 3) หน้าหลักรายการบ้านแต่ละทีม
   const currentTab = TABS.find((t) => t.id === activeTab);
   const filtered = properties.filter((p) => currentTab.statuses.includes(p.status));
 
