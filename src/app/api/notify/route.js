@@ -1,19 +1,15 @@
 import { NextResponse } from "next/server";
-import webpush from "web-push";
-import { getSupabaseAdmin } from "@/lib/supabase";
+import { isAuthorizedPipelineRequest } from "@/lib/auth";
+import { upsertPropertyRecord, sendPushNotification } from "@/lib/push";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request) {
   try {
-    const secret = request.headers.get("x-api-secret");
-    if (!process.env.N8N_API_SECRET || secret !== process.env.N8N_API_SECRET) {
-      return NextResponse.json({ error: "Unauthorized: invalid x-api-secret" }, { status: 401 });
+    const auth = isAuthorizedPipelineRequest(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: `Unauthorized: ${auth.reason}` }, { status: 401 });
     }
-
-    webpush.setVapidDetails(
-      process.env.VAPID_SUBJECT || "mailto:admin@iqi-app.com",
-      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
-      process.env.VAPID_PRIVATE_KEY
-    );
 
     const body = await request.json();
     const {
@@ -24,10 +20,8 @@ export async function POST(request) {
       property = null,
     } = body;
 
-    const supabase = getSupabaseAdmin();
-
     if (property?.property_code && property?.project_name) {
-      const payload = {
+      await upsertPropertyRecord({
         property_code: property.property_code,
         status: property.status || "01_New_Lead",
         project_name: property.project_name,
@@ -41,50 +35,22 @@ export async function POST(request) {
         ddproperty_check_status: property.ddproperty_check_status || "ไม่พบบน DDproperty (รออนุมัติ)",
         ai_score: Number(property.ai_score) || 0,
         ai_score_reason: property.ai_score_reason || "",
-        updated_at: new Date().toISOString(),
-      };
-
-      if (Array.isArray(property.image_urls) && property.image_urls.length > 0) {
-        payload.image_urls = property.image_urls;
-      }
-      if (property.raw_post_text) {
-        payload.raw_post_text = property.raw_post_text;
-      }
-
-      await supabase.from("properties").upsert(payload, { onConflict: "property_code" });
+        image_urls: Array.isArray(property.image_urls) ? property.image_urls : undefined,
+        raw_post_text: property.raw_post_text || undefined,
+        drive_root_id: property.drive_root_id || undefined,
+        drive_raw_id: property.drive_raw_id || undefined,
+        drive_final_id: property.drive_final_id || undefined,
+        drive_folder_url: property.drive_folder_url || undefined,
+        final_video_url: property.final_video_url || undefined,
+      });
     }
 
-    const { data: subs, error } = await supabase
-      .from("push_subscriptions")
-      .select("*")
-      .eq("role", role);
-
-    if (error) throw error;
-
-    let sent = 0;
-    const expiredEndpoints = [];
-
-    await Promise.all(
-      (subs || []).map(async (sub) => {
-        try {
-          await webpush.sendNotification(
-            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            JSON.stringify({ title, body: message, url })
-          );
-          sent += 1;
-        } catch (err) {
-          if (err.statusCode === 404 || err.statusCode === 410) {
-            expiredEndpoints.push(sub.endpoint);
-          }
-        }
-      })
-    );
-
-    if (expiredEndpoints.length > 0) {
-      await supabase.from("push_subscriptions").delete().in("endpoint", expiredEndpoints);
-    }
-
-    return NextResponse.json({ ok: true, sent, total_devices: (subs || []).length });
+    const pushResult = await sendPushNotification({ role, title, message, url });
+    return NextResponse.json({
+      ok: true,
+      sent: pushResult.sent || 0,
+      total_devices: pushResult.total_devices || 0,
+    });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

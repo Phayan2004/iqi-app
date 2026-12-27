@@ -1,0 +1,32 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/pipeline/team-a-source",
+      "schedule": "0 0 * * *"
+    }
+  ],
+  "functions": {
+    "src/app/api/pipeline/team-a-source/route.js": {
+      "maxDuration": 300
+    },
+    "src/app/api/pipeline/team-b-setup/route.js": {
+      "maxDuration": 120
+    },
+    "src/app/api/pipeline/team-b-render/route.js": {
+      "maxDuration": 300
+    },
+    "src/app/api/pipeline/team-c-captions/route.js": {
+      "maxDuration": 120
+    },
+    "src/app/api/properties/status/route.js": {
+      "maxDuration": 300
+    },
+    "src/app/api/properties/storyboard/generate/route.js": {
+      "maxDuration": 120
+    },
+    "src/app/api/properties/upload-shot/route.js": {
+      "maxDuration": 120
+    }
+  }
+}
