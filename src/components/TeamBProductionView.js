@@ -141,70 +141,169 @@ export default function TeamBProductionView({
     }
   };
 
-  const handleUploadShot = (shot, file) => {
+  const uploadViaLegacyServer = (shot, file) => {
+    const shotNum = shot.shot_number;
+    return new Promise((resolve, reject) => {
+      const formData = new FormData();
+      formData.append("property_code", item.property_code);
+      formData.append("shot_number", String(shotNum));
+      formData.append("slot_key", shot.slot_key || `${String(shotNum).padStart(2, "0")}_shot`);
+      formData.append("file", file);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/properties/upload-shot");
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.min(92, Math.round((e.loaded / e.total) * 90));
+          setUploadState((prev) => ({
+            ...prev,
+            [shotNum]: { uploading: true, percent: pct, error: null },
+          }));
+        }
+      };
+
+      xhr.onload = () => {
+        try {
+          const json = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status >= 200 && xhr.status < 300 && json.ok) {
+            resolve(json);
+          } else {
+            reject(new Error(json.error || `HTTP ${xhr.status}`));
+          }
+        } catch (err) {
+          reject(err);
+        }
+      };
+
+      xhr.onerror = () => reject(new Error("การเชื่อมต่อขัดข้องระหว่างอัปโหลด"));
+      xhr.send(formData);
+    });
+  };
+
+  const uploadDirectToDrive = async (shot, file) => {
+    const shotNum = shot.shot_number;
+    const slotKey = shot.slot_key || `${String(shotNum).padStart(2, "0")}_shot`;
+
+    // Step 1: Ask server to initiate CORS-bound Google Drive resumable upload session (<1 KB)
+    const initRes = await fetch("/api/properties/upload-shot/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        property_code: item.property_code,
+        shot_number: shotNum,
+        slot_key: slotKey,
+        file_name: file.name,
+        mime_type: file.type || "video/mp4",
+        file_size: file.size,
+      }),
+    });
+    const initJson = await initRes.json();
+    if (!initRes.ok || !initJson.ok || !initJson.upload_url) {
+      throw new Error(initJson.error || `Init failed (HTTP ${initRes.status})`);
+    }
+
+    // Step 2: PUT file directly from browser to Google Drive (bypasses Vercel 4.5 MB limit)
+    const driveMeta = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", initJson.upload_url);
+      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.min(94, Math.max(5, Math.round((e.loaded / e.total) * 92)));
+          setUploadState((prev) => ({
+            ...prev,
+            [shotNum]: { uploading: true, percent: pct, error: null },
+          }));
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const parsed = JSON.parse(xhr.responseText || "{}");
+            if (!parsed.id) {
+              reject(new Error("Google Drive did not return file id"));
+            } else {
+              resolve(parsed);
+            }
+          } catch (err) {
+            reject(err);
+          }
+        } else {
+          reject(new Error(`Google Drive direct upload failed (HTTP ${xhr.status})`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error("Direct Drive upload network/CORS error"));
+      xhr.send(file);
+    });
+
+    // Step 3: Notify server to make file readable for Shotstack, replace old take, and update Supabase
+    setUploadState((prev) => ({
+      ...prev,
+      [shotNum]: { uploading: true, percent: 96, error: null },
+    }));
+
+    const completeRes = await fetch("/api/properties/upload-shot/complete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        property_code: item.property_code,
+        shot_number: shotNum,
+        slot_key: slotKey,
+        drive_file_id: driveMeta.id,
+        drive_file_name: driveMeta.name || initJson.file_name,
+      }),
+    });
+    const completeJson = await completeRes.json();
+    if (!completeRes.ok || !completeJson.ok) {
+      throw new Error(completeJson.error || `Complete failed (HTTP ${completeRes.status})`);
+    }
+    return completeJson;
+  };
+
+  const handleUploadShot = async (shot, file) => {
     if (!file) return;
 
     const shotNum = shot.shot_number;
     setUploadState((prev) => ({
       ...prev,
-      [shotNum]: { uploading: true, percent: 5, error: null },
+      [shotNum]: { uploading: true, percent: 3, error: null },
     }));
 
-    const formData = new FormData();
-    formData.append("property_code", item.property_code);
-    formData.append("shot_number", String(shotNum));
-    formData.append("slot_key", shot.slot_key || `${String(shotNum).padStart(2, "0")}_shot`);
-    formData.append("file", file);
-
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/properties/upload-shot");
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        const pct = Math.min(92, Math.round((e.loaded / e.total) * 90));
-        setUploadState((prev) => ({
-          ...prev,
-          [shotNum]: { uploading: true, percent: pct, error: null },
-        }));
-      }
-    };
-
-    xhr.onload = () => {
+    try {
+      let result;
       try {
-        const json = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300 && json.ok) {
-          setUploadState((prev) => ({
-            ...prev,
-            [shotNum]: { uploading: false, percent: 100, error: null },
-          }));
-          if (json.storyboard_plan) {
-            onPropertyUpdated({
-              ...item,
-              storyboard_plan: json.storyboard_plan,
-            });
-          }
-          showToast(`อัปโหลดช็อต ${shotNum} (${json.drive_file_name}) สำเร็จ!`);
+        result = await uploadDirectToDrive(shot, file);
+      } catch (directErr) {
+        // Fallback to server multipart upload only for small files (<4 MB)
+        if (file.size <= 4 * 1024 * 1024) {
+          result = await uploadViaLegacyServer(shot, file);
         } else {
-          throw new Error(json.error || `HTTP ${xhr.status}`);
+          throw directErr;
         }
-      } catch (err) {
-        setUploadState((prev) => ({
-          ...prev,
-          [shotNum]: { uploading: false, percent: 0, error: err.message },
-        }));
-        showToast(`อัปโหลดช็อต ${shotNum} ไม่สำเร็จ: ${err.message}`);
       }
-    };
 
-    xhr.onerror = () => {
       setUploadState((prev) => ({
         ...prev,
-        [shotNum]: { uploading: false, percent: 0, error: "การเชื่อมต่อขัดข้องระหว่างอัปโหลด" },
+        [shotNum]: { uploading: false, percent: 100, error: null },
       }));
-      showToast(`อัปโหลดช็อต ${shotNum} ไม่สำเร็จ (Network Error)`);
-    };
-
-    xhr.send(formData);
+      if (result?.storyboard_plan) {
+        onPropertyUpdated({
+          ...item,
+          storyboard_plan: result.storyboard_plan,
+        });
+      }
+      showToast(`อัปโหลดช็อต ${shotNum} (${result?.drive_file_name || file.name}) สำเร็จ!`);
+    } catch (err) {
+      setUploadState((prev) => ({
+        ...prev,
+        [shotNum]: { uploading: false, percent: 0, error: err.message },
+      }));
+      showToast(`อัปโหลดช็อต ${shotNum} ไม่สำเร็จ: ${err.message}`);
+    }
   };
 
   const driveVideoFileId = extractDriveFileId(videoUrl);

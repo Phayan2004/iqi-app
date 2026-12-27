@@ -27,6 +27,12 @@
     },
     "src/app/api/properties/upload-shot/route.js": {
       "maxDuration": 120
+    },
+    "src/app/api/properties/upload-shot/init/route.js": {
+      "maxDuration": 60
+    },
+    "src/app/api/properties/upload-shot/complete/route.js": {
+      "maxDuration": 60
     }
   }
 }

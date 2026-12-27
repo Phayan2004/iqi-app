@@ -482,3 +482,58 @@ export async function deleteDriveFile(fileId) {
     console.warn(`[Google Drive] Delete warning for ${fileId}:`, err.message);
   }
 }
+
+export async function createDriveResumableUploadSession({
+  name,
+  mimeType,
+  fileSize,
+  parentId,
+  origin,
+}) {
+  const auth = getGoogleAuth();
+  const tokenRes = await auth.getAccessToken();
+  const accessToken = typeof tokenRes === "string" ? tokenRes : tokenRes?.token;
+  if (!accessToken) {
+    throw new Error("Failed to obtain Google OAuth access token for resumable upload");
+  }
+
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json; charset=UTF-8",
+    "X-Upload-Content-Type": mimeType || "application/octet-stream",
+  };
+  if (Number.isFinite(Number(fileSize)) && Number(fileSize) > 0) {
+    headers["X-Upload-Content-Length"] = String(Math.round(Number(fileSize)));
+  }
+  // Crucial for browser direct PUT CORS: bind Drive's resumable session to caller Origin
+  if (origin) {
+    headers.Origin = origin;
+  }
+
+  const metadata = { name };
+  if (parentId) {
+    metadata.parents = [parentId];
+  }
+
+  const res = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(metadata),
+      cache: "no-store",
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Google Drive resumable init HTTP ${res.status}: ${errText.slice(0, 400)}`);
+  }
+
+  const uploadUrl = res.headers.get("location");
+  if (!uploadUrl) {
+    throw new Error("Google Drive did not return a resumable upload Location URL");
+  }
+
+  return { uploadUrl, name };
+}
