@@ -67,6 +67,22 @@ export async function upsertPropertyRecord(property) {
     payload.image_urls = property.image_urls.filter(Boolean);
   }
 
+  // PostgreSQL evaluates NOT NULL constraints (like project_name) BEFORE checking ON CONFLICT.
+  // When project_name is omitted (partial updates in Team B Setup, Render, Storyboard, Team C),
+  // use UPDATE by property_code instead of UPSERT to avoid error 23502.
+  if (!payload.project_name) {
+    const { property_code: targetCode, ...updateFields } = payload;
+    const { data, error } = await supabase
+      .from("properties")
+      .update(updateFields)
+      .eq("property_code", targetCode)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data;
+  }
+
   const { data, error } = await supabase
     .from("properties")
     .upsert(payload, { onConflict: "property_code" })
