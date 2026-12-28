@@ -8,7 +8,8 @@
     "start": "next start",
     "generate-vapid": "node -e \"const wp=require('web-push'); console.log(wp.generateVAPIDKeys());\"",
     "google-auth": "node scripts/get-google-refresh-token.mjs",
-    "vercel-sync": "node scripts/sync-vercel-env.mjs"
+    "vercel-sync": "node scripts/sync-vercel-env.mjs",
+    "auto-edit": "node video-editor/run.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

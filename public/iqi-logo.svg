@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <!-- Upper-right warm orange-gold gradient -->
+    <linearGradient id="iqiOrangeMain" x1="115" y1="20" x2="210" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCD116"/>
+      <stop offset="48%" stop-color="#F7941D"/>
+      <stop offset="100%" stop-color="#E65124"/>
+    </linearGradient>
+    <!-- Upper-left sweeping yellow-orange arc -->
+    <linearGradient id="iqiYellowArc" x1="30" y1="145" x2="135" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E85A22"/>
+      <stop offset="42%" stop-color="#F8B516"/>
+      <stop offset="100%" stop-color="#E85D22"/>
+    </linearGradient>
+    <!-- Lower lime-olive to deep forest green arc -->
+    <linearGradient id="iqiGreenArc" x1="48" y1="186" x2="212" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BFD730"/>
+      <stop offset="48%" stop-color="#7EB331"/>
+      <stop offset="78%" stop-color="#3F7E28"/>
+      <stop offset="100%" stop-color="#1E521C"/>
+    </linearGradient>
+    <filter id="flagShadow" x="130" y="130" width="96" height="96" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="flagClip">
+      <rect x="148" y="148" width="60" height="58" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <!-- White rounded card backing (matches brand sheet) -->
+  <rect width="240" height="240" rx="28" fill="#FFFFFF"/>
+
+  <!-- Left outer yellow-orange crescent -->
+  <path
+    d="M 116 24 C 60 28 22 72 24 128 C 25 162 42 190 69 208 C 50 184 44 150 48 116 C 54 78 76 54 118 46 L 116 24 Z"
+    fill="url(#iqiYellowArc)"
+  />
+
+  <!-- Top-left inner golden arc -->
+  <path
+    d="M 134 22 C 92 22 52 50 38 92 C 58 64 92 48 138 46 L 134 22 Z"
+    fill="url(#iqiOrangeMain)"
+    opacity="0.95"
+  />
+
+  <!-- Top-right large sweeping orange-gold sail -->
+  <path
+    d="M 132 22 C 180 26 214 62 216 106 C 194 124 162 135 124 140 C 132 108 134 72 132 22 Z"
+    fill="url(#iqiOrangeMain)"
+  />
+
+  <!-- Lower sweeping olive-lime to deep forest green bowl -->
+  <path
+    d="M 54 156 C 118 158 178 140 215 112 C 216 168 176 216 116 218 C 80 218 54 196 54 156 Z"
+    fill="url(#iqiGreenArc)"
+  />
+
+  <!-- Crisp white diagonal ribbon separator across the globe -->
+  <path
+    d="M 38 150 C 98 154 168 138 219 102 L 220 116 C 170 152 100 168 42 164 Z"
+    fill="#FFFFFF"
+  />
+
+  <!-- Thailand Flag Rounded-Square Badge (bottom-right) -->
+  <g filter="url(#flagShadow)">
+    <rect x="142" y="142" width="72" height="70" rx="18" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="2"/>
+    <g clip-path="url(#flagClip)">
+      <rect x="148" y="148" width="60" height="10" fill="#D61F26"/>
+      <rect x="148" y="158" width="60" height="9" fill="#FFFFFF"/>
+      <rect x="148" y="167" width="60" height="20" fill="#243475"/>
+      <rect x="148" y="187" width="60" height="9" fill="#FFFFFF"/>
+      <rect x="148" y="196" width="60" height="10" fill="#D61F26"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,4 @@
+# Drop optional subtle sound effects here:
+# - whoosh.mp3 (played quietly on hook intro and hard cuts)
+# - pop.mp3    (played quietly when hook counter pills pop in)
+# Both are optional — rendering works cleanly without them.

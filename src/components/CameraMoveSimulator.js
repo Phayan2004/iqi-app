@@ -103,16 +103,16 @@ export default function CameraMoveSimulator({
   const phoneClipId = `phoneClip_${uid}`;
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-950/90 p-3">
+    <div className="rounded-2xl border border-[#66B966]/35 bg-[#F2F9F1] p-3">
       {/* Header badge row */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-300 border border-emerald-500/30">
+          <span className="rounded-md bg-[#4E8C49] px-2 py-0.5 font-brand-display text-[11px] font-bold text-white">
             {move.name}
           </span>
-          <span className="text-xs font-semibold text-slate-200">{move.thaiName}</span>
+          <span className="text-xs font-bold text-[#1B3A19]">{move.thaiName}</span>
         </div>
-        <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-medium text-sky-300 border border-slate-800">
+        <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-[#4E8C49] border border-[#66B966]/30">
           {frame.viewMode === "side" ? "Side View (มุมข้าง)" : "Top-Down View (มุมบน)"}
         </span>
       </div>
@@ -120,10 +120,10 @@ export default function CameraMoveSimulator({
       {/* 2-Panel Visualizer */}
       <div className={`grid gap-2.5 ${compact ? "grid-cols-[1.2fr_0.8fr]" : "grid-cols-1 sm:grid-cols-[1.35fr_0.85fr]"}`}>
         {/* LEFT PANEL: Schematic */}
-        <div className="relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900/90 p-2">
-          <div className="mb-1 flex items-center justify-between text-[10px] text-slate-400">
+        <div className="relative overflow-hidden rounded-xl border border-[#4E8C49]/35 bg-[#122611] p-2">
+          <div className="mb-1 flex items-center justify-between text-[10px] text-[#B7E4B4]">
             <span>แผนผังการเคลื่อนกล้อง</span>
-            <span className="font-mono text-slate-500">{frame.viewMode === "side" ? "SIDE" : "TOP"}</span>
+            <span className="font-mono text-[#73E66B]">{frame.viewMode === "side" ? "SIDE" : "TOP"}</span>
           </div>
 
           <svg viewBox="0 0 200 170" className={`w-full ${compact ? "h-36" : "h-44"} select-none`}>
@@ -240,8 +240,8 @@ export default function CameraMoveSimulator({
         </div>
 
         {/* RIGHT PANEL: 9:16 Phone Viewfinder (3-Layer Depth Physics) */}
-        <div className="flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-slate-900/90 p-2">
-          <div className="mb-1 flex w-full items-center justify-between text-[10px] text-slate-400">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#4E8C49]/35 bg-[#122611] p-2">
+          <div className="mb-1 flex w-full items-center justify-between text-[10px] text-[#B7E4B4]">
             <span>ภาพในจอมือถือ 9:16</span>
             <span className="inline-flex items-center gap-1 text-[9px] text-rose-400 font-mono">
               <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" /> REC
@@ -456,17 +456,17 @@ export default function CameraMoveSimulator({
         <button
           type="button"
           onClick={() => setPlaying((p) => !p)}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-800"
+          className="inline-flex items-center gap-1 rounded-lg border border-[#66B966]/40 bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#1B3A19] hover:bg-[#E2F3E0]"
           title={playing ? "หยุดชั่วคราว" : "เล่นต่อ"}
         >
-          {playing ? <Pause className="h-3.5 w-3.5 text-emerald-400" /> : <Play className="h-3.5 w-3.5 text-emerald-400" />}
+          {playing ? <Pause className="h-3.5 w-3.5 text-[#4E8C49]" /> : <Play className="h-3.5 w-3.5 text-[#4E8C49]" />}
           {playing ? "พัก" : "เล่น"}
         </button>
 
         <button
           type="button"
           onClick={() => setSpeed((s) => (s === 1.0 ? 0.65 : 1.0))}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-mono font-semibold text-sky-300 hover:bg-slate-800"
+          className="inline-flex items-center gap-1 rounded-lg border border-[#66B966]/40 bg-white px-2 py-1.5 text-[11px] font-mono font-bold text-[#4E8C49] hover:bg-[#E2F3E0]"
           title="สลับความเร็วจำลอง"
         >
           <Gauge className="h-3.5 w-3.5" />
@@ -484,17 +484,17 @@ export default function CameraMoveSimulator({
             progressRef.current = next;
             setProgress(next);
           }}
-          className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-slate-800 accent-emerald-400"
+          className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-[#66B966]/30 accent-[#4E8C49]"
           aria-label="Timeline scrubber"
         />
 
-        <span className="w-8 text-right font-mono text-[10px] text-slate-400">
+        <span className="w-8 text-right font-mono text-[10px] font-bold text-[#4E8C49]">
           {Math.round(progress * 100)}%
         </span>
       </div>
 
       {/* Concise Camera Tip */}
-      <p className="mt-2 text-[11px] leading-relaxed text-slate-400">{move.shortTip}</p>
+      <p className="mt-2 text-[11px] font-medium leading-relaxed text-[#1B3A19]/80">{move.shortTip}</p>
     </div>
   );
 }

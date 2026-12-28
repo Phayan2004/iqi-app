@@ -2,8 +2,25 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --brand-mid: #66b966;
+  --brand-dark: #4e8c49;
+  --brand-bright: #73e66b;
+  --brand-deep: #1b3a19;
+  --brand-surface: #f2f9f1;
+  --brand-tint: #e2f3e0;
+  --brand-gold: #f7941d;
+}
+
 body {
-  background-color: #0f172a;
-  color: #f8fafc;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--brand-surface);
+  color: var(--brand-deep);
+  font-family: var(--font-kanit), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Tall condensed bold brand display style matching the attached "ฟรี FREE" guide */
+.font-brand-display {
+  font-family: var(--font-oswald), var(--font-kanit), sans-serif;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
 }
